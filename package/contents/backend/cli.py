@@ -11,7 +11,7 @@ import sys
 import urllib.error
 from typing import Dict, Any, Optional, Tuple, List
 
-from .client import fetch_usage_api, is_rate_limited, reset_rate_limit, get_rate_limit_remaining_seconds
+from .client import fetch_usage_api, is_rate_limited, get_rate_limit_remaining_seconds
 from .process import is_claude_process_running
 from .storage import StorageDB, SnapshotRecord, get_default_db_path
 from .calculator import calculate_burn_metrics, calculate_lookback_chart
@@ -19,6 +19,10 @@ from .calculator import calculate_burn_metrics, calculate_lookback_chart
 logger = logging.getLogger(__name__)
 
 API_MIN_INTERVAL_SECONDS = 180  # 3 Minuten Mindestabstand zum Schutz vor Rate-Limits
+
+# Zeitpunkt des letzten API-Versuchs (auch fehlgeschlagener). Der letzte Snapshot allein reicht nicht:
+# bei 401/Netzfehlern entsteht keiner, dann würde jeder Widget-Ping erneut anfragen und 429 provozieren.
+_last_api_attempt_ts: float = 0.0
 
 
 def setup_logging() -> None:
@@ -260,17 +264,20 @@ def refresh_and_compute_stats(force: bool = False) -> Dict[str, Any]:
 
     latest_snapshot = db.get_latest_snapshot()
     # Verhindert Überlastung der API bei häufigen Widget-Pings (mind. 180s / 3 Min Abstand, außer bei explizitem force)
-    min_interval_passed = (
-        latest_snapshot is None
-        or (now.timestamp() - latest_snapshot.timestamp.timestamp()) >= API_MIN_INTERVAL_SECONDS
+    global _last_api_attempt_ts
+    last_contact_ts = max(
+        _last_api_attempt_ts,
+        latest_snapshot.timestamp.timestamp() if latest_snapshot else 0.0,
     )
+    min_interval_passed = (now.timestamp() - last_contact_ts) >= API_MIN_INTERVAL_SECONDS
 
     fake_flag = get_default_db_path().parent / "fake_active"
     # 1. Query API only when Claude Code is active or an explicit refresh was requested (and not in fake mode)
     if not fake_flag.is_file() and ((is_active and min_interval_passed) or force):
-        if force:
-            reset_rate_limit()
+        # force umgeht nur den Mindestabstand, nicht den 429-Backoff: Anthropic ignoriert unseren Klick,
+        # ein Reset würde den Backoff-Zähler nullen und die Sperre nur verlängern.
         if not is_rate_limited():
+            _last_api_attempt_ts = now.timestamp()
             try:
                 raw_data = fetch_usage_api()
             except Exception as e:

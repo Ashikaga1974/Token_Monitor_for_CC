@@ -177,3 +177,50 @@ class TestCliHook(unittest.TestCase):
         self.assertIn("Credentials", describe_fetch_error(err))
 
 
+
+
+class TestApiThrottling(unittest.TestCase):
+    """Schutz vor 429-Dauerschleifen, wenn Abrufe fehlschlagen (z. B. abgelaufener Token)."""
+
+    def setUp(self):
+        import backend.cli as cli
+        from backend.client import reset_rate_limit
+
+        self.cli = cli
+        self.tmp = tempfile.TemporaryDirectory()
+        tmp_path = Path(self.tmp.name)
+        reset_rate_limit()
+        cli._last_api_attempt_ts = 0.0
+        self.patchers = [
+            patch("backend.cli.StorageDB", lambda: StorageDB(tmp_path / "h.db")),
+            patch("backend.cli.get_default_db_path", lambda: tmp_path / "h.db"),
+            patch("backend.cli.is_claude_process_running", return_value=True),
+        ]
+        for p in self.patchers:
+            p.start()
+
+    def tearDown(self):
+        from backend.client import reset_rate_limit
+
+        for p in self.patchers:
+            p.stop()
+        reset_rate_limit()
+        self.cli._last_api_attempt_ts = 0.0
+        self.tmp.cleanup()
+
+    def test_failed_fetch_respects_min_interval(self):
+        err = urllib.error.HTTPError("http://x", 401, "Unauthorized", {}, None)
+        with patch("backend.cli.fetch_usage_api", side_effect=err) as mock_fetch:
+            self.cli.refresh_and_compute_stats()
+            self.cli.refresh_and_compute_stats()
+        # Ohne Snapshot darf ein Fehlschlag trotzdem nicht sofort erneut anfragen
+        self.assertEqual(mock_fetch.call_count, 1)
+
+    def test_force_does_not_reset_rate_limit_backoff(self):
+        import backend.client as client
+
+        client._rate_limited_until = __import__("time").time() + 120
+        with patch("backend.cli.fetch_usage_api") as mock_fetch:
+            self.cli.refresh_and_compute_stats(force=True)
+        mock_fetch.assert_not_called()
+        self.assertTrue(client.is_rate_limited())
