@@ -8,7 +8,7 @@ var translationsDe = {
     "Daemon unreachable (port 48291)": "Daemon nicht erreichbar (Port 48291)",
     "Daemon request timed out": "Timeout bei Daemon-Abfrage",
     "Daemon connection failed": "Verbindung zu Daemon fehlgeschlagen",
-    "API rate limit active (HTTP 429) — Next retry in %1s (Click 🔄 to retry now)": "API-Rate-Limit aktiv (HTTP 429) — Nächster Versuch in %1s (Klick auf 🔄 erzwingt sofortigen Neuversuch)",
+    "API rate limit active (HTTP 429) — Next retry in %1s": "API-Rate-Limit aktiv (HTTP 429) — Nächster Versuch in %1s",
     "API paused (429: %1s left)": "API pausiert (429: noch %1s)",
     "API paused (%1s)": "API pausiert (%1s)",
     "No exhaustion": "Keine Erschöpfung",

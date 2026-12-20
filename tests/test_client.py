@@ -3,6 +3,7 @@
 from pathlib import Path
 import tempfile
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 from backend import client
@@ -77,6 +78,62 @@ class TestApiBaseUrl(unittest.TestCase):
     def test_load_corrupt_file_returns_default(self):
         self.config_path.write_text("{ not valid json", encoding="utf-8")
         self.assertEqual(load_api_base_url(), DEFAULT_API_BASE_URL)
+
+
+class TestFetchThrottling(unittest.TestCase):
+    """Schutz vor 429 durch abgelehnte Token und zu frühe Wiederholungen."""
+
+    def setUp(self):
+        client.reset_rate_limit()
+        client.reset_rejected_token()
+        self.addCleanup(client.reset_rate_limit)
+        self.addCleanup(client.reset_rejected_token)
+
+    @staticmethod
+    def _http_error(code, headers=None):
+        return urllib.error.HTTPError("http://x", code, "error", headers or {}, None)
+
+    def _fetch(self, token, error, **kwargs):
+        """Führt einen Abruf mit gemocktem Netzwerk aus; liefert (Exception, Anzahl Requests)."""
+        with patch.object(client, "read_oauth_token", return_value=token), patch.object(
+            client.urllib.request, "urlopen", side_effect=error
+        ) as mock_open:
+            with self.assertRaises(Exception) as ctx:
+                client.fetch_usage_api(**kwargs)
+        return ctx.exception, mock_open.call_count
+
+    def test_rejected_token_is_not_sent_again(self):
+        self._fetch("old", self._http_error(401))
+        exc, calls = self._fetch("old", self._http_error(401))
+        self.assertIsInstance(exc, client.TokenRejectedError)
+        self.assertEqual(calls, 0)
+
+    def test_renewed_token_is_used_immediately(self):
+        self._fetch("old", self._http_error(401))
+        _, calls = self._fetch("new", self._http_error(500))
+        self.assertEqual(calls, 1)
+
+    def test_rejected_token_is_retried_on_request_or_after_timeout(self):
+        self._fetch("old", self._http_error(401))
+        _, calls = self._fetch("old", self._http_error(401), retry_rejected_token=True)
+        self.assertEqual(calls, 1)
+        client._rejected_token_until = 0.0
+        _, calls = self._fetch("old", self._http_error(401))
+        self.assertEqual(calls, 1)
+
+    def test_long_retry_after_is_respected(self):
+        self._fetch("t", self._http_error(429, {"Retry-After": "1800"}))
+        self.assertGreater(client.get_rate_limit_remaining_seconds(), 1700)
+
+    def test_retry_after_is_capped(self):
+        self._fetch("t", self._http_error(429, {"Retry-After": "999999"}))
+        self.assertLessEqual(
+            client.get_rate_limit_remaining_seconds(), client.MAX_RATE_LIMIT_BACKOFF_SECONDS
+        )
+
+    def test_backoff_without_retry_after_starts_at_60s(self):
+        self._fetch("t", self._http_error(429))
+        self.assertAlmostEqual(client.get_rate_limit_remaining_seconds(), 60, delta=2)
 
 
 if __name__ == "__main__":

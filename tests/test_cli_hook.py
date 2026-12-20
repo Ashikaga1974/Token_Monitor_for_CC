@@ -216,6 +216,15 @@ class TestApiThrottling(unittest.TestCase):
         # Ohne Snapshot darf ein Fehlschlag trotzdem nicht sofort erneut anfragen
         self.assertEqual(mock_fetch.call_count, 1)
 
+    def test_skipped_rejected_token_does_not_restart_min_interval(self):
+        from backend.client import TokenRejectedError
+
+        with patch("backend.cli.fetch_usage_api", side_effect=TokenRejectedError()) as mock_fetch:
+            self.cli.refresh_and_compute_stats()
+            self.cli.refresh_and_compute_stats()
+        # Jeder Ping prüft erneut lokal, damit ein erneuerter Token sofort verwendet wird
+        self.assertEqual(mock_fetch.call_count, 2)
+
     def test_force_does_not_reset_rate_limit_backoff(self):
         import backend.client as client
 

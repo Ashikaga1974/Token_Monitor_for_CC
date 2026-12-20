@@ -130,6 +130,27 @@ import time
 _rate_limited_until: float = 0.0
 _consecutive_rate_limits: int = 0
 
+# Obergrenze gegen unsinnige Retry-After-Werte. Nicht unter die echten Serverwerte senken:
+# zu frühe Anfragen laufen sofort in den nächsten 429.
+MAX_RATE_LIMIT_BACKOFF_SECONDS = 3600
+
+# Ein mit 401 abgelehnter Token wird erst nach dieser Zeit erneut probiert, sofern Claude Code ihn
+# nicht vorher erneuert. Wiederholte 401 mit demselben Token beantwortet Anthropic mit 429.
+REJECTED_TOKEN_RETRY_SECONDS = 1800
+_rejected_token: Optional[str] = None
+_rejected_token_until: float = 0.0
+
+
+class TokenRejectedError(Exception):
+    """Abruf übersprungen: Der Token wurde bereits mit 401 abgelehnt und seitdem nicht erneuert."""
+
+
+def reset_rejected_token() -> None:
+    """Vergisst den abgelehnten Token, sodass der nächste Abruf ihn wieder verwendet."""
+    global _rejected_token, _rejected_token_until
+    _rejected_token = None
+    _rejected_token_until = 0.0
+
 
 def get_rate_limit_remaining_seconds() -> float:
     """Returns the remaining backoff wait time after an HTTP 429 response (in seconds)."""
@@ -169,9 +190,13 @@ def is_rate_limited() -> bool:
     return get_rate_limit_remaining_seconds() > 0.0
 
 
-def fetch_usage_api(timeout: int = 10) -> Dict[str, Any]:
-    """Queries current usage directly from the Anthropic OAuth Usage API."""
-    global _rate_limited_until
+def fetch_usage_api(timeout: int = 10, retry_rejected_token: bool = False) -> Dict[str, Any]:
+    """Queries current usage directly from the Anthropic OAuth Usage API.
+
+    retry_rejected_token erzwingt einen Versuch auch mit einem zuvor abgelehnten Token
+    (manueller Refresh). Sonst wird dafür TokenRejectedError ohne Netzwerkzugriff ausgelöst.
+    """
+    global _rate_limited_until, _rejected_token, _rejected_token_until
     api_url = get_usage_api_url()
     rem = get_rate_limit_remaining_seconds()
     if rem > 0.0:
@@ -183,6 +208,9 @@ def fetch_usage_api(timeout: int = 10) -> Dict[str, Any]:
         )
 
     token = read_oauth_token()
+    if not retry_rejected_token and token == _rejected_token and time.time() < _rejected_token_until:
+        raise TokenRejectedError("Token was rejected (401) and has not been renewed yet")
+
     req = urllib.request.Request(
         api_url,
         headers={
@@ -198,6 +226,7 @@ def fetch_usage_api(timeout: int = 10) -> Dict[str, Any]:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw_body = resp.read().decode("utf-8")
             _consecutive_rate_limits = 0
+            reset_rejected_token()
             return json.loads(raw_body)
     except urllib.error.HTTPError as err:
         if err.code == 429:
@@ -208,16 +237,19 @@ def fetch_usage_api(timeout: int = 10) -> Dict[str, Any]:
             except ValueError:
                 seconds = 0
 
-            # Exponentieller Backoff: 60s -> 120s -> 240s -> 300s (Deckel 5 Min)
+            # Exponentieller Backoff: 60s -> 120s -> 240s -> 300s; ein längeres Retry-After hat Vorrang
             exp_backoff = min(60 * (2 ** (_consecutive_rate_limits - 1)), 300)
-            effective_backoff = max(exp_backoff, seconds)
-            effective_backoff = min(max(60, effective_backoff), 300)
+            effective_backoff = min(max(exp_backoff, seconds), MAX_RATE_LIMIT_BACKOFF_SECONDS)
 
             _rate_limited_until = time.time() + effective_backoff
             logger.warning(
-                f"HTTP 429 Rate Limit (#{_consecutive_rate_limits}) von Anthropic. Pause aktiv für {effective_backoff}s."
+                f"HTTP 429 Rate Limit (#{_consecutive_rate_limits}) von Anthropic. "
+                f"Pause aktiv für {effective_backoff}s (Retry-After: {retry_header})."
             )
         else:
+            if err.code == 401:
+                _rejected_token = token
+                _rejected_token_until = time.time() + REJECTED_TOKEN_RETRY_SECONDS
             logger.error(f"HTTP error during usage API request: {err.code} {err.reason}")
         raise
     except urllib.error.URLError as err:

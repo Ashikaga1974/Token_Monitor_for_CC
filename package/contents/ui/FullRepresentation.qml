@@ -162,7 +162,7 @@ Item {
                 }
 
                 Text {
-                    text: root.tr("API rate limit active (HTTP 429) — Next retry in %1s (Click 🔄 to retry now)", root.rateLimitRemaining)
+                    text: root.tr("API rate limit active (HTTP 429) — Next retry in %1s", root.rateLimitRemaining)
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
                     color: root.uiTextColor

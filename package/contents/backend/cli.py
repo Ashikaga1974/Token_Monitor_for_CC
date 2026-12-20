@@ -11,7 +11,12 @@ import sys
 import urllib.error
 from typing import Dict, Any, Optional, Tuple, List
 
-from .client import fetch_usage_api, is_rate_limited, get_rate_limit_remaining_seconds
+from .client import (
+    TokenRejectedError,
+    fetch_usage_api,
+    get_rate_limit_remaining_seconds,
+    is_rate_limited,
+)
 from .process import is_claude_process_running
 from .storage import StorageDB, SnapshotRecord, get_default_db_path
 from .calculator import calculate_burn_metrics, calculate_lookback_chart
@@ -55,6 +60,8 @@ def setup_logging() -> None:
 
 def describe_fetch_error(exc: Exception) -> str:
     """Wandelt eine Fetch-Exception in eine kurze, verständliche Ursache für UI und Log um."""
+    if isinstance(exc, TokenRejectedError):
+        return "OAuth-Token abgelaufen, warte auf Erneuerung durch Claude Code"
     if isinstance(exc, urllib.error.HTTPError):
         if exc.code == 401:
             return "OAuth-Token abgelaufen oder ungültig (401)"
@@ -277,9 +284,14 @@ def refresh_and_compute_stats(force: bool = False) -> Dict[str, Any]:
         # force umgeht nur den Mindestabstand, nicht den 429-Backoff: Anthropic ignoriert unseren Klick,
         # ein Reset würde den Backoff-Zähler nullen und die Sperre nur verlängern.
         if not is_rate_limited():
+            previous_attempt_ts = _last_api_attempt_ts
             _last_api_attempt_ts = now.timestamp()
             try:
-                raw_data = fetch_usage_api()
+                raw_data = fetch_usage_api(retry_rejected_token=force)
+            except TokenRejectedError as e:
+                # Keine Anfrage gesendet: Mindestabstand nicht neu starten, damit ein erneuerter Token sofort greift
+                _last_api_attempt_ts = previous_attempt_ts
+                fetch_error = describe_fetch_error(e)
             except Exception as e:
                 fetch_error = describe_fetch_error(e)
                 logger.error(f"API request failed: {fetch_error} ({e})")
