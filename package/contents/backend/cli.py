@@ -15,6 +15,7 @@ from .client import (
     TokenRejectedError,
     fetch_usage_api,
     get_rate_limit_remaining_seconds,
+    has_renewed_token,
     is_rate_limited,
 )
 from .process import is_claude_process_running
@@ -28,6 +29,18 @@ API_MIN_INTERVAL_SECONDS = 180  # 3 Minuten Mindestabstand zum Schutz vor Rate-L
 # Zeitpunkt des letzten API-Versuchs (auch fehlgeschlagener). Der letzte Snapshot allein reicht nicht:
 # bei 401/Netzfehlern entsteht keiner, dann würde jeder Widget-Ping erneut anfragen und 429 provozieren.
 _last_api_attempt_ts: float = 0.0
+
+# Ursache und Zeitpunkt des letzten Fehlschlags. Zwischen zwei Versuchen wird nicht abgefragt;
+# ohne diesen Merker verlöre das Widget in der Wartezeit den Grund für veraltete Werte.
+_last_fetch_error: Optional[str] = None
+_last_fetch_error_ts: float = 0.0
+
+
+def _remember_fetch_error(message: Optional[str], timestamp: float = 0.0) -> None:
+    """Merkt sich die Fehlerursache bis zum nächsten Erfolg; None löscht sie."""
+    global _last_fetch_error, _last_fetch_error_ts
+    _last_fetch_error = message
+    _last_fetch_error_ts = timestamp
 
 
 def setup_logging() -> None:
@@ -266,7 +279,7 @@ def refresh_and_compute_stats(force: bool = False) -> Dict[str, Any]:
     is_active = is_claude_process_running()
 
     raw_data: Optional[Dict[str, Any]] = None
-    # Ursache eines fehlgeschlagenen Abrufs; None, wenn Fetch erfolgreich war oder gar nicht versucht wurde
+    # Ursache eines fehlgeschlagenen Abrufs; None, wenn seit dem letzten Erfolg kein Fehler auftrat
     fetch_error: Optional[str] = None
 
     latest_snapshot = db.get_latest_snapshot()
@@ -280,7 +293,9 @@ def refresh_and_compute_stats(force: bool = False) -> Dict[str, Any]:
 
     fake_flag = get_default_db_path().parent / "fake_active"
     # 1. Query API only when Claude Code is active or an explicit refresh was requested (and not in fake mode)
-    if not fake_flag.is_file() and ((is_active and min_interval_passed) or force):
+    is_fake = fake_flag.is_file()
+    # Ein nach 401 erneuerter Token hebt den Mindestabstand auf
+    if not is_fake and (force or (is_active and (min_interval_passed or has_renewed_token()))):
         # force umgeht nur den Mindestabstand, nicht den 429-Backoff: Anthropic ignoriert unseren Klick,
         # ein Reset würde den Backoff-Zähler nullen und die Sperre nur verlängern.
         if not is_rate_limited():
@@ -288,18 +303,27 @@ def refresh_and_compute_stats(force: bool = False) -> Dict[str, Any]:
             _last_api_attempt_ts = now.timestamp()
             try:
                 raw_data = fetch_usage_api(retry_rejected_token=force)
+                _remember_fetch_error(None)
             except TokenRejectedError as e:
                 # Keine Anfrage gesendet: Mindestabstand nicht neu starten, damit ein erneuerter Token sofort greift
                 _last_api_attempt_ts = previous_attempt_ts
                 fetch_error = describe_fetch_error(e)
+                _remember_fetch_error(fetch_error, now.timestamp())
             except Exception as e:
                 fetch_error = describe_fetch_error(e)
+                _remember_fetch_error(fetch_error, now.timestamp())
                 logger.error(f"API request failed: {fetch_error} ({e})")
                 raw_data = None
         else:
             rem = int(get_rate_limit_remaining_seconds())
             fetch_error = f"Rate-Limit aktiv (Pause {rem}s)"
             logger.info("API request paused: Rate limit backoff is active.")
+
+    # Kein neuer Versuch: letzte Ursache weiter melden, außer der Statusline-Hook lieferte inzwischen Daten
+    if raw_data is None and fetch_error is None and not is_fake:
+        snapshot_ts = latest_snapshot.timestamp.timestamp() if latest_snapshot else 0.0
+        if snapshot_ts <= _last_fetch_error_ts:
+            fetch_error = _last_fetch_error
 
     # 2. Fetch historical snapshots from the past 7 days
     seven_days_ago = datetime.fromtimestamp(now.timestamp() - 7 * 86400, tz=timezone.utc)

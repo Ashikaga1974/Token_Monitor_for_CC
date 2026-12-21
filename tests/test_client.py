@@ -1,7 +1,9 @@
 """Tests for the configurable API base URL handling in backend/client.py."""
 
+import json
 from pathlib import Path
 import tempfile
+import time
 import unittest
 import urllib.error
 from unittest.mock import patch
@@ -93,9 +95,11 @@ class TestFetchThrottling(unittest.TestCase):
     def _http_error(code, headers=None):
         return urllib.error.HTTPError("http://x", code, "error", headers or {}, None)
 
-    def _fetch(self, token, error, **kwargs):
+    def _fetch(self, token, error, expires_at=None, **kwargs):
         """Führt einen Abruf mit gemocktem Netzwerk aus; liefert (Exception, Anzahl Requests)."""
-        with patch.object(client, "read_oauth_token", return_value=token), patch.object(
+        with patch.object(
+            client, "read_oauth_credentials", return_value=(token, expires_at)
+        ), patch.object(
             client.urllib.request, "urlopen", side_effect=error
         ) as mock_open:
             with self.assertRaises(Exception) as ctx:
@@ -120,6 +124,43 @@ class TestFetchThrottling(unittest.TestCase):
         client._rejected_token_until = 0.0
         _, calls = self._fetch("old", self._http_error(401))
         self.assertEqual(calls, 1)
+
+    def test_expired_token_is_never_sent(self):
+        for force in (False, True):
+            exc, calls = self._fetch(
+                "t", self._http_error(401), expires_at=time.time() - 1, retry_rejected_token=force
+            )
+            self.assertIsInstance(exc, client.TokenExpiredError)
+            self.assertEqual(calls, 0)
+
+    def test_valid_token_is_sent(self):
+        _, calls = self._fetch("t", self._http_error(500), expires_at=time.time() + 3600)
+        self.assertEqual(calls, 1)
+
+    def _has_renewed(self, token, expires_at=None):
+        with patch.object(client, "read_oauth_credentials", return_value=(token, expires_at)):
+            return client.has_renewed_token()
+
+    def test_has_renewed_token_only_after_rejection_with_new_valid_token(self):
+        self.assertFalse(self._has_renewed("new"))
+        self._fetch("old", self._http_error(401))
+        self.assertFalse(self._has_renewed("old"))
+        self.assertFalse(self._has_renewed("new", time.time() - 1))
+        self.assertTrue(self._has_renewed("new", time.time() + 3600))
+
+    def test_failing_renewed_token_does_not_bypass_interval_forever(self):
+        self._fetch("old", self._http_error(401))
+        self._fetch("new", self._http_error(500))
+        self.assertFalse(self._has_renewed("new"))
+
+    def test_read_credentials_converts_expiry_to_seconds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "creds.json"
+            with patch.object(client, "get_claude_credentials_path", return_value=path):
+                path.write_text(json.dumps({"claudeAiOauth": {"accessToken": "t", "expiresAt": 5000}}))
+                self.assertEqual(client.read_oauth_credentials(), ("t", 5.0))
+                path.write_text(json.dumps({"claudeAiOauth": {"accessToken": "t"}}))
+                self.assertEqual(client.read_oauth_credentials(), ("t", None))
 
     def test_long_retry_after_is_respected(self):
         self._fetch("t", self._http_error(429, {"Retry-After": "1800"}))

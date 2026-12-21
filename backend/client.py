@@ -7,7 +7,7 @@ from pathlib import Path
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Optional, Dict
+from typing import Any, Optional, Dict, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -108,8 +108,8 @@ def get_claude_credentials_path() -> Path:
     return Path.home() / ".claude" / ".credentials.json"
 
 
-def read_oauth_token() -> str:
-    """Reads the OAuth token from local Claude configuration."""
+def read_oauth_credentials() -> Tuple[str, Optional[float]]:
+    """Reads the OAuth token and its expiry (Unix seconds, None if unknown) from local Claude configuration."""
     creds_path = get_claude_credentials_path()
     if not creds_path.is_file():
         raise FileNotFoundError(f"Claude credentials not found at: {creds_path}")
@@ -122,7 +122,11 @@ def read_oauth_token() -> str:
     token = oauth_info.get("accessToken")
     if not token:
         raise ValueError("No accessToken found in claudeAiOauth object.")
-    return token
+
+    # Claude Code speichert expiresAt in Millisekunden
+    expires_at_ms = oauth_info.get("expiresAt")
+    expires_at = expires_at_ms / 1000.0 if isinstance(expires_at_ms, (int, float)) else None
+    return token, expires_at
 
 
 import time
@@ -143,6 +147,26 @@ _rejected_token_until: float = 0.0
 
 class TokenRejectedError(Exception):
     """Abruf übersprungen: Der Token wurde bereits mit 401 abgelehnt und seitdem nicht erneuert."""
+
+
+class TokenExpiredError(TokenRejectedError):
+    """Abruf übersprungen: Der Token ist laut expiresAt abgelaufen und würde sicher mit 401 enden."""
+
+
+def _is_expired(expires_at: Optional[float]) -> bool:
+    """Prüft den Ablaufzeitpunkt; ein unbekannter Zeitpunkt gilt als nicht abgelaufen."""
+    return expires_at is not None and time.time() >= expires_at
+
+
+def has_renewed_token() -> bool:
+    """Prüft lokal, ob Claude Code nach einem 401 einen neuen, gültigen Token hinterlegt hat."""
+    if _rejected_token is None:
+        return False
+    try:
+        token, expires_at = read_oauth_credentials()
+    except (OSError, ValueError):
+        return False
+    return token != _rejected_token and not _is_expired(expires_at)
 
 
 def reset_rejected_token() -> None:
@@ -195,6 +219,7 @@ def fetch_usage_api(timeout: int = 10, retry_rejected_token: bool = False) -> Di
 
     retry_rejected_token erzwingt einen Versuch auch mit einem zuvor abgelehnten Token
     (manueller Refresh). Sonst wird dafür TokenRejectedError ohne Netzwerkzugriff ausgelöst.
+    Ein laut expiresAt abgelaufener Token wird nie gesendet (TokenExpiredError).
     """
     global _rate_limited_until, _rejected_token, _rejected_token_until
     api_url = get_usage_api_url()
@@ -207,9 +232,15 @@ def fetch_usage_api(timeout: int = 10, retry_rejected_token: bool = False) -> Di
             api_url, 429, f"Rate limited. Backoff active for {int(rem)}s", {}, None
         )
 
-    token = read_oauth_token()
+    token, expires_at = read_oauth_credentials()
+    if _is_expired(expires_at):
+        raise TokenExpiredError("Token has expired and has not been renewed yet")
     if not retry_rejected_token and token == _rejected_token and time.time() < _rejected_token_until:
         raise TokenRejectedError("Token was rejected (401) and has not been renewed yet")
+    if token != _rejected_token:
+        # Vor dem Senden vergessen: Scheitert der neue Token an 5xx/Netz, würde has_renewed_token()
+        # sonst bei jedem Widget-Ping den Mindestabstand umgehen.
+        reset_rejected_token()
 
     req = urllib.request.Request(
         api_url,

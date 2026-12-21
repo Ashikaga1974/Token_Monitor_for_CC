@@ -10,7 +10,7 @@ import urllib.error
 
 from backend.cli import collect_from_stdin, format_model_display_name, get_current_model, describe_fetch_error
 from backend.storage import StorageDB, SnapshotRecord
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
 
@@ -191,10 +191,13 @@ class TestApiThrottling(unittest.TestCase):
         tmp_path = Path(self.tmp.name)
         reset_rate_limit()
         cli._last_api_attempt_ts = 0.0
+        cli._remember_fetch_error(None)
+        self.addCleanup(cli._remember_fetch_error, None)
         self.patchers = [
             patch("backend.cli.StorageDB", lambda: StorageDB(tmp_path / "h.db")),
             patch("backend.cli.get_default_db_path", lambda: tmp_path / "h.db"),
             patch("backend.cli.is_claude_process_running", return_value=True),
+            patch("backend.cli.has_renewed_token", return_value=False),
         ]
         for p in self.patchers:
             p.start()
@@ -224,6 +227,37 @@ class TestApiThrottling(unittest.TestCase):
             self.cli.refresh_and_compute_stats()
         # Jeder Ping prüft erneut lokal, damit ein erneuerter Token sofort verwendet wird
         self.assertEqual(mock_fetch.call_count, 2)
+
+    def _seed_snapshot(self, timestamp):
+        """Legt einen Snapshot an, damit die Stats auch ohne API-Antwort berechnet werden."""
+        self.cli.StorageDB().insert_snapshot(0.1, None, 0.2, None, timestamp=timestamp)
+
+    def test_renewed_token_bypasses_min_interval(self):
+        err = urllib.error.HTTPError("http://x", 401, "Unauthorized", {}, None)
+        with patch("backend.cli.fetch_usage_api", side_effect=err) as mock_fetch:
+            self.cli.refresh_and_compute_stats()
+            with patch("backend.cli.has_renewed_token", return_value=True):
+                self.cli.refresh_and_compute_stats()
+        self.assertEqual(mock_fetch.call_count, 2)
+
+    def test_fetch_error_persists_until_success(self):
+        self._seed_snapshot(datetime.now(timezone.utc) - timedelta(hours=1))
+        err = urllib.error.HTTPError("http://x", 401, "Unauthorized", {}, None)
+        with patch("backend.cli.fetch_usage_api", side_effect=err) as mock_fetch:
+            self.cli.refresh_and_compute_stats()
+            waiting = self.cli.refresh_and_compute_stats()
+        self.assertEqual(mock_fetch.call_count, 1)
+        self.assertIn("401", waiting["fetch_error"])
+
+        usage = {"five_hour": {"utilization": 5}, "seven_day": {"utilization": 21}}
+        with patch("backend.cli.fetch_usage_api", return_value=usage):
+            self.assertIsNone(self.cli.refresh_and_compute_stats(force=True)["fetch_error"])
+        self.assertIsNone(self.cli.refresh_and_compute_stats()["fetch_error"])
+
+    def test_newer_hook_snapshot_clears_fetch_error(self):
+        self.cli._remember_fetch_error("Fehler", datetime.now(timezone.utc).timestamp() - 30)
+        self._seed_snapshot(datetime.now(timezone.utc))
+        self.assertIsNone(self.cli.refresh_and_compute_stats()["fetch_error"])
 
     def test_force_does_not_reset_rate_limit_backoff(self):
         import backend.client as client
