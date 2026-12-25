@@ -9,6 +9,7 @@ from typing import Optional, Dict, Any
 
 from .cli import refresh_and_compute_stats
 from .client import get_api_base_url, set_api_base_url
+from .history import load_session_history
 from .notifier import NotificationManager, NotificationConfig, send_desktop_notification
 
 logger = logging.getLogger(__name__)
@@ -79,6 +80,13 @@ class StatHTTPRequestHandler(http.server.BaseHTTPRequestHandler):
             data = get_cached_or_fresh_stats(force=force_refresh)
             body = json.dumps(data).encode("utf-8")
             self._send_json_response(200, body)
+        elif self.path == "/history":
+            try:
+                body = json.dumps(load_session_history()).encode("utf-8")
+                self._send_json_response(200, body)
+            except Exception as e:
+                logger.error(f"Failed to load session history: {e}")
+                self._send_json_response(500, json.dumps({"error": str(e)}).encode("utf-8"))
         elif self.path == "/notify-test":
             success = send_desktop_notification(
                 summary="Token Monitor for Claude Code",

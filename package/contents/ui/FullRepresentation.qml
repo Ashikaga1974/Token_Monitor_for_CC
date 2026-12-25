@@ -7,10 +7,26 @@ Item {
     id: fullRoot
 
     property string weeklyTimeframe: "7d" // "7h", "24h", "7d"
+    property bool historyVisible: false
 
     implicitWidth: Kirigami.Units.gridUnit * 18
     implicitHeight: mainColumn.implicitHeight + Kirigami.Units.gridUnit
 
+    // Platzbedarf bei Faktor 1 in gridUnits; Banner und Modellzeilen zählen mit, damit große Schrift nicht überläuft
+    readonly property real baseHeightUnits: 29
+        + (modelBreakdownCard.hasLimits ? 2 + root.modelLimits.length * 1.5 : 0)
+        + (root.isRateLimited ? 3 : 0)
+        + (root.dataStale ? 3 : 0)
+        + (root.errorMessage !== "" ? 7 : 0)
+        + (sessionAlarm.severity !== "none" ? 2 : 0)
+        + (weeklyAlarm.severity !== "none" ? 2 : 0)
+    // Schriftfaktor nur aus der Außengröße ableiten, sonst entsteht eine Bindungsschleife mit dem Layout
+    readonly property real textScale: Math.max(1, Math.min(2.5,
+        width / (Kirigami.Units.gridUnit * 20), height / (Kirigami.Units.gridUnit * baseHeightUnits)))
+    // So viel darf jede Kurve nachgeben, damit die Fußzeile auch in Mindestgröße sichtbar bleibt
+    readonly property real chartShrink: 40 * textScale
+    readonly property real smallSize: Kirigami.Theme.smallFont.pixelSize * textScale
+    readonly property real normalSize: Kirigami.Theme.defaultFont.pixelSize * textScale
 
     function formatMinutes(min) {
         if (!min || min <= 0) return "0m";
@@ -101,7 +117,7 @@ Item {
                 Layout.fillWidth: true
                 text: banner.message
                 color: root.uiTextColor
-                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                font.pixelSize: fullRoot.smallSize
                 font.bold: true
                 wrapMode: Text.WordWrap
                 verticalAlignment: Text.AlignVCenter
@@ -118,12 +134,25 @@ Item {
         // Header
         RowLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: false
 
             Kirigami.Heading {
                 level: 3
                 text: root.tr("Token Monitor for Claude Code")
                 color: root.uiTextColor
+                elide: Text.ElideRight
                 Layout.fillWidth: true
+            }
+
+            QQC2.Button {
+                icon.name: "view-history"
+                text: ""
+                checkable: true
+                checked: fullRoot.historyVisible
+                onToggled: fullRoot.historyVisible = checked
+                Accessible.name: root.tr("Session history")
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: root.tr("Session history")
             }
 
             QQC2.Button {
@@ -167,7 +196,7 @@ Item {
                     Layout.fillWidth: true
                     color: root.uiTextColor
                     font.bold: true
-                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                    font.pixelSize: fullRoot.smallSize
                 }
             }
         }
@@ -192,7 +221,7 @@ Item {
                     Layout.fillWidth: true
                     color: root.uiNegativeColor
                     font.bold: true
-                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                    font.pixelSize: fullRoot.smallSize
                 }
 
                 QQC2.Button {
@@ -212,7 +241,7 @@ Item {
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
                     color: root.uiSubTextColor
-                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize * 0.85
+                    font.pixelSize: fullRoot.smallSize * 0.85
                 }
 
                 Text {
@@ -221,7 +250,7 @@ Item {
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
                     color: root.uiTextColor
-                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize * 0.9
+                    font.pixelSize: fullRoot.smallSize * 0.9
                 }
             }
         }
@@ -253,7 +282,7 @@ Item {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
                     color: root.uiTextColor
-                    font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                    font.pixelSize: fullRoot.smallSize
                     text: {
                         var clock = "";
                         if (root.lastSuccessIso !== "") {
@@ -270,9 +299,23 @@ Item {
             }
         }
 
+        HistoryView {
+            visible: fullRoot.historyVisible
+            active: fullRoot.historyVisible
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            // Höhe der ausgeblendeten Karten übernehmen, damit das Popup beim Umschalten nicht springt
+            Layout.preferredHeight: sessionCard.implicitHeight + weeklyCard.implicitHeight + mainColumn.spacing
+                + (modelBreakdownCard.hasLimits ? modelBreakdownCard.implicitHeight + mainColumn.spacing : 0)
+        }
+
         // --- SESSION (5 hours) BLOCK ---
         Rectangle {
+            id: sessionCard
+            visible: !fullRoot.historyVisible
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: implicitHeight - fullRoot.chartShrink
             implicitHeight: sessionCol.implicitHeight + Kirigami.Units.smallSpacing * 2
             color: root.uiCardBg
             border.color: root.uiCardBorder
@@ -287,10 +330,12 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
                     spacing: Kirigami.Units.smallSpacing
 
                     Text {
                         text: root.tr("5-Hour Session")
+                        font.pixelSize: fullRoot.normalSize
                         font.bold: true
                         color: root.uiTextColor
                     }
@@ -308,7 +353,7 @@ Item {
                             id: modelBadgeText
                             anchors.centerIn: parent
                             text: root.activeModelName
-                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize * 0.85
+                            font.pixelSize: fullRoot.smallSize * 0.85
                             font.bold: true
                             color: Kirigami.Theme.highlightColor
                         }
@@ -320,6 +365,7 @@ Item {
 
                     Text {
                         text: "%1%".arg(root.sessionUtil)
+                        font.pixelSize: fullRoot.normalSize
                         font.bold: true
                         color: root.sessionHits100 ? root.uiNegativeColor : root.uiTextColor
                     }
@@ -336,9 +382,10 @@ Item {
                 // Budget Pace & Reset
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
                     Text {
                         text: root.tr("Target Pace: %1%", root.sessionPace)
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.pixelSize: fullRoot.smallSize
                         color: root.uiSubTextColor
                     }
                     Item { Layout.fillWidth: true }
@@ -348,13 +395,14 @@ Item {
                             var inMin = fullRoot.formatMinutes(root.sessionResetsIn);
                             return exact !== "" ? root.tr("Reset: %1 (in %2)", exact, inMin) : root.tr("Reset in: %1", inMin);
                         }
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.pixelSize: fullRoot.smallSize
                         color: root.uiSubTextColor
                     }
                 }
 
                 // „Erschöpft vor Reset"-Alarm der Session
                 AlarmBanner {
+                    id: sessionAlarm
                     Layout.fillWidth: true
                     severity: fullRoot.alarmSeverity(root.sessionHits100, root.sessionPaceStatus, root.isSessionActive)
                     message: fullRoot.alarmText(severity, root.sessionEtaMin, root.sessionResetsIn)
@@ -363,7 +411,10 @@ Item {
                 // Burn-up Chart (Canvas)
                 BurnupChart {
                     Layout.fillWidth: true
-                    implicitHeight: 90
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: implicitHeight - fullRoot.chartShrink
+                    implicitHeight: 90 * fullRoot.textScale
+                    textScale: fullRoot.textScale
                     usagePoints: (root.sessionChart && root.sessionChart.usage) ? root.sessionChart.usage : []
                     projectionPoints: (root.sessionChart && root.sessionChart.projection) ? root.sessionChart.projection : []
                     paceValue: root.sessionPace
@@ -375,15 +426,16 @@ Item {
                 // Burn-Rate Info
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
                     Text {
                         text: root.tr("Burn: %1%/h (%2)", root.sessionBurnRate, fullRoot.formatTrend(root.sessionTrend))
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.pixelSize: fullRoot.smallSize
                         color: root.uiTextColor
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: root.sessionEtaMin ? root.tr("100% in ~%1", fullRoot.formatEta(root.sessionEtaMin)) : root.tr("Safe before reset ✓")
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.pixelSize: fullRoot.smallSize
                         font.bold: root.sessionHits100
                         color: root.sessionHits100 ? root.uiNegativeColor : Kirigami.Theme.positiveTextColor
                     }
@@ -393,7 +445,11 @@ Item {
 
         // --- WEEKLY (7 days) BLOCK ---
         Rectangle {
+            id: weeklyCard
+            visible: !fullRoot.historyVisible
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: implicitHeight - fullRoot.chartShrink
             implicitHeight: weeklyCol.implicitHeight + Kirigami.Units.smallSpacing * 2
             color: root.uiCardBg
             border.color: root.uiCardBorder
@@ -408,14 +464,17 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
                     Text {
                         text: root.tr("Weekly Limit (7 Days)")
+                        font.pixelSize: fullRoot.normalSize
                         font.bold: true
                         color: root.uiTextColor
                         Layout.fillWidth: true
                     }
                     Text {
                         text: "%1%".arg(root.weeklyUtil)
+                        font.pixelSize: fullRoot.normalSize
                         font.bold: true
                         color: root.weeklyHits100 ? root.uiNegativeColor : root.uiTextColor
                     }
@@ -430,9 +489,10 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
                     Text {
                         text: root.tr("Target Pace: %1%", root.weeklyPace)
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.pixelSize: fullRoot.smallSize
                         color: root.uiSubTextColor
                     }
                     Item { Layout.fillWidth: true }
@@ -442,7 +502,7 @@ Item {
                             var inMin = fullRoot.formatMinutes(root.weeklyResetsIn);
                             return exact !== "" ? root.tr("Reset: %1 (in %2)", exact, inMin) : root.tr("Reset in: %1", inMin);
                         }
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.pixelSize: fullRoot.smallSize
                         color: root.uiSubTextColor
                     }
                 }
@@ -450,6 +510,7 @@ Item {
                 // Timeframe Selector: 7h | 24h | 7d | 30d
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
                     spacing: 4
 
                     Item { Layout.fillWidth: true }
@@ -458,8 +519,8 @@ Item {
                         model: ["7h", "24h", "7d", "30d"]
                         delegate: Rectangle {
                             id: tfBtn
-                            implicitWidth: tfText.implicitWidth + 12
-                            implicitHeight: 20
+                            implicitWidth: tfText.implicitWidth + 12 * fullRoot.textScale
+                            implicitHeight: 20 * fullRoot.textScale
                             radius: 4
                             readonly property bool isSelected: fullRoot.weeklyTimeframe === modelData
 
@@ -474,7 +535,7 @@ Item {
                                 id: tfText
                                 anchors.centerIn: parent
                                 text: modelData
-                                font.pixelSize: Kirigami.Theme.smallFont.pixelSize * 0.9
+                                font.pixelSize: fullRoot.smallSize * 0.9
                                 font.bold: tfBtn.isSelected
                                 color: tfBtn.isSelected
                                     ? (root.isGlass ? "#ffffff" : Kirigami.Theme.highlightedTextColor)
@@ -503,6 +564,7 @@ Item {
 
                 // „Erschöpft vor Reset"-Alarm der Woche
                 AlarmBanner {
+                    id: weeklyAlarm
                     Layout.fillWidth: true
                     severity: fullRoot.alarmSeverity(root.weeklyHits100, root.weeklyPaceStatus, root.isSessionActive)
                     message: fullRoot.alarmText(severity, root.weeklyEtaMin, root.weeklyResetsIn)
@@ -511,7 +573,10 @@ Item {
                 // Burn-up Chart (Weekly)
                 BurnupChart {
                     Layout.fillWidth: true
-                    implicitHeight: 90
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: implicitHeight - fullRoot.chartShrink
+                    implicitHeight: 90 * fullRoot.textScale
+                    textScale: fullRoot.textScale
                     usagePoints: (weeklyCol.activeWeeklyChart && weeklyCol.activeWeeklyChart.usage) ? weeklyCol.activeWeeklyChart.usage : []
                     projectionPoints: (weeklyCol.activeWeeklyChart && weeklyCol.activeWeeklyChart.projection) ? weeklyCol.activeWeeklyChart.projection : []
                     paceValue: root.weeklyPace
@@ -535,15 +600,16 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
                     Text {
                         text: root.tr("Burn: %1%/h", root.weeklyBurnRate)
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.pixelSize: fullRoot.smallSize
                         color: root.uiTextColor
                     }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: root.weeklyHits100 ? root.tr("Limit reached before reset!") : root.tr("Sufficient until reset ✓")
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.pixelSize: fullRoot.smallSize
                         font.bold: root.weeklyHits100
                         color: root.weeklyHits100 ? root.uiNegativeColor : Kirigami.Theme.positiveTextColor
                     }
@@ -554,7 +620,8 @@ Item {
         // Model Breakdown Card (visible only when model sub-limits are available)
         Rectangle {
             id: modelBreakdownCard
-            visible: root.modelLimits && root.modelLimits.length > 0
+            readonly property bool hasLimits: !!root.modelLimits && root.modelLimits.length > 0
+            visible: hasLimits && !fullRoot.historyVisible
             Layout.fillWidth: true
             implicitHeight: modelCol.implicitHeight + Kirigami.Units.smallSpacing * 2
             color: root.uiCardBg
@@ -570,9 +637,10 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.fillHeight: false
                     Text {
                         text: root.tr("By Model (Weekly)")
-                        font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                        font.pixelSize: fullRoot.smallSize
                         font.bold: true
                         color: root.uiTextColor
                     }
@@ -584,19 +652,20 @@ Item {
                     delegate: RowLayout {
                         required property var modelData
                         Layout.fillWidth: true
+                        Layout.fillHeight: false
                         spacing: Kirigami.Units.smallSpacing
 
                         Text {
                             text: modelData.label || ""
-                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                            font.pixelSize: fullRoot.smallSize
                             color: root.uiTextColor
-                            Layout.preferredWidth: Kirigami.Units.gridUnit * 4.5
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 4.5 * fullRoot.textScale
                             elide: Text.ElideRight
                         }
 
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 6
+                            Layout.preferredHeight: 6 * fullRoot.textScale
                             radius: 3
                             color: Qt.rgba(root.uiTextColor.r, root.uiTextColor.g, root.uiTextColor.b, 0.15)
 
@@ -612,10 +681,10 @@ Item {
 
                         Text {
                             text: Math.round(modelData.percent || 0) + "%"
-                            font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                            font.pixelSize: fullRoot.smallSize
                             font.bold: true
                             color: root.uiTextColor
-                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5 * fullRoot.textScale
                             horizontalAlignment: Text.AlignRight
                         }
                     }
@@ -626,15 +695,16 @@ Item {
         // Footer with last updated timestamp & Buy Me a Coffee button
         RowLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: false
             Text {
                 text: root.lastUpdated !== "" ? root.tr("Updated: %1", root.lastUpdated) : ""
-                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                font.pixelSize: fullRoot.smallSize
                 color: root.uiSubTextColor
             }
             Text {
                 visible: root.isRateLimited
                 text: "• ⚠️ " + root.tr("API paused (%1s)", root.rateLimitRemaining)
-                font.pixelSize: Kirigami.Theme.smallFont.pixelSize
+                font.pixelSize: fullRoot.smallSize
                 font.bold: true
                 color: Kirigami.Theme.neutralTextColor
             }

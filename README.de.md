@@ -38,6 +38,7 @@ KDE Plasma 6 Widget und Python-Backend zur Überwachung von **Claude Code Token-
     - **Desktop-Widget**: Frei platzierbares und skalierbares Widget auf der Schreibtischoberfläche (`fullRepresentation`).
   - **Detaillierte Verbrauchsübersicht**: Fortschrittsbalken, sekundengenaue Reset-Timer, Soll-Pace-Vergleich, Burn-Rate (%/Stunde) und Erschöpfungsprognose (ETA).
   - **Interaktive Multi-Zeitfenster Burn-Charts**: Live-Visualisierung des Verbrauchsverlaufs und lineare Projektion mit umschaltbaren Zeiträumen (**7h**, **24h** und **7d**).
+  - **Verlaufsseite für Sitzungen**: Wochenansicht vergangener 5-Stunden-Fenster mit Spitzenverbrauch, Kennzahlen, Verbrauchskurve der gewählten Sitzung und deren Anteil am Wochen-Limit. Reicht bis zu 60 Tage zurück (Aufbewahrung der Snapshots); Verbrauch, während das Backend nicht lief, ist nicht erfasst.
   - **Rate-Limit-Schutz & Feedback**: Live-Warnbanner mit Cooldown-Timer bei aktivem HTTP 429, automatisches Backoff und manueller Refresh per Klick (`🔄`), der einen aktiven Cooldown nicht umgeht.
   - **Theme-Modi**: Plasma Theme, Hell (Breeze Light), Dunkel (Breeze Dark), Transparent oder Modernes Glas (Milchglas) mit konfigurierbarem Intervall (15s bis 5m).
 - **Python-Backend (Zero-Dependency außer Python 3)**:
@@ -47,7 +48,7 @@ KDE Plasma 6 Widget und Python-Backend zur Überwachung von **Claude Code Token-
   - **OAuth Usage API Client**: Fragt `https://api.anthropic.com/api/oauth/usage` mit Bearer Token aus `~/.claude/.credentials.json` ab. Die API-Base-URL ist in der **API**-Einstellungsseite des Widgets konfigurierbar (z. B. für Proxy-/Gateway-Setups); leer lassen für den Standard.
   - **SQLite Snapshot History**: Speichert Snapshots für Trendanalysen unter `~/.local/share/token-monitor/history.db`.
   - **Mathematische Berechnung**: Lineare Regression (Least Squares) für Burn-Rate (%/h), Pace und Erschöpfungs-ETA.
-  - **Lokaler HTTP-Server**: Leichtgewichtiger REST-Endpunkt (`127.0.0.1:48291/stats`) mit TTL-Caching zur Entlastung der API.
+  - **Lokaler HTTP-Server**: Leichtgewichtiger REST-Endpunkt (`127.0.0.1:48291/stats`, `/history`) mit TTL-Caching zur Entlastung der API.
   - **Zero-API Statusline Pipeline**: Integriert sich transparent als Unix-Passthrough-Filter in Claude Codes `statusLine` (`~/.claude/settings.json`) für Terminal-Nutzung.
 
 ---
@@ -124,9 +125,12 @@ echo '{"rate_limits": {...}}' | python3 -m backend.cli collect
 
 ## Tests & UI-Simulation
 
-Python-Unit-Tests ausführen (19 Tests, 100 % Standardbibliothek):
+Python-Unit-Tests ausführen (98 Tests, 100 % Standardbibliothek):
 ```bash
 python3 -m unittest discover tests
+
+# QML-Logiktests (benötigt qmltestrunner aus Qt 6; Pfad wie unter Arch Linux)
+/usr/lib/qt6/bin/qmltestrunner -input tests/qml -o -,txt
 ```
 
 UI-Zustände und Grenzfälle ohne Token-Verbrauch testen (`manage_fake_data.py`):

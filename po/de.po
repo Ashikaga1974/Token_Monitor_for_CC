@@ -316,3 +316,47 @@ msgstr "Werte veraltet — letzte Aktualisierung %1"
 msgid "Values out of date"
 msgstr "Werte veraltet"
 
+msgid "Session history"
+msgstr "Sitzungsverlauf"
+
+msgid "History could not be loaded"
+msgstr "Verlauf konnte nicht geladen werden"
+
+msgid "The background service is older than the widget. Run 'systemctl --user stop token-monitor.service'; the widget then starts the current version."
+msgstr "Der Hintergrunddienst ist älter als das Widget. 'systemctl --user stop token-monitor.service' ausführen; danach startet das Widget die aktuelle Version."
+
+msgid "running"
+msgstr "läuft"
+
+msgid "Peak: %1"
+msgstr "Spitze: %1"
+
+msgid "at limit"
+msgstr "am Limit"
+
+msgid "Share of weekly limit: %1"
+msgstr "Anteil am Wochen-Limit: %1"
+
+msgid "Previous week"
+msgstr "Vorige Woche"
+
+msgid "Next week"
+msgstr "Nächste Woche"
+
+msgid "Sessions"
+msgstr "Sitzungen"
+
+msgid "Average peak"
+msgstr "Ø Spitzenwert"
+
+msgid "At limit (from %1%)"
+msgstr "Am Limit (ab %1%)"
+
+msgid "Bold = peak usage, Wk = share of weekly limit"
+msgstr "Fett = Spitzenverbrauch, Wo = Anteil am Wochen-Limit"
+
+msgid "Wk %1"
+msgstr "Wo %1"
+
+msgid "No sessions recorded in this week"
+msgstr "In dieser Woche keine Sitzungen aufgezeichnet"

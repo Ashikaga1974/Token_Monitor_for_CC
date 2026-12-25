@@ -312,6 +312,39 @@ class StorageDB:
                 continue
         return results
 
+    def get_session_snapshots(self) -> List[SnapshotRecord]:
+        """Retrieves the limit columns of all snapshots that belong to a 5-hour window."""
+        # raw_response bewusst nicht laden: die Spalte macht den Großteil der Datenbankgröße aus
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT timestamp, five_hour_utilization, five_hour_resets_at,
+                       seven_day_all_utilization, seven_day_all_resets_at
+                FROM usage_snapshots
+                WHERE five_hour_utilization IS NOT NULL AND five_hour_resets_at IS NOT NULL
+                ORDER BY timestamp ASC
+                """
+            ).fetchall()
+
+        results: List[SnapshotRecord] = []
+        for r in rows:
+            weekly_resets = r["seven_day_all_resets_at"]
+            try:
+                results.append(
+                    SnapshotRecord(
+                        timestamp=datetime.fromisoformat(r["timestamp"]),
+                        five_hour_utilization=r["five_hour_utilization"],
+                        five_hour_resets_at=datetime.fromisoformat(r["five_hour_resets_at"]),
+                        seven_day_all_utilization=r["seven_day_all_utilization"],
+                        seven_day_all_resets_at=datetime.fromisoformat(weekly_resets) if weekly_resets else None,
+                        seven_day_sonnet_utilization=None,
+                        seven_day_sonnet_resets_at=None,
+                    )
+                )
+            except ValueError as e:
+                logger.warning(f"Error parsing snapshot: {e}")
+        return results
+
     def get_latest_snapshot(self) -> Optional[SnapshotRecord]:
         """Ruft den neuesten gespeicherten Snapshot-Datensatz ab."""
         with self._get_connection() as conn:

@@ -24,6 +24,8 @@ Item {
     // Für Lookback-Ansichten (7h/24h/30d) sinnvoll, da dort kleine Trends sichtbar werden sollen.
     // Für Fenster mit Pace-Diagonale (7d, Session) bleibt die feste 0-100-Skala.
     property bool autoScaleY: false
+    // Faktor für Achsenschrift und Ränder, damit sie in großen Ansichten mitwachsen
+    property real textScale: 1
 
 
     implicitWidth: parent ? parent.width : 280
@@ -38,10 +40,10 @@ Item {
             var ctx = getContext("2d");
             ctx.clearRect(0, 0, width, height);
 
-            var paddingLeft = 30;
+            var paddingLeft = 30 * chartRoot.textScale;
             var paddingRight = 10;
             var paddingTop = 10;
-            var paddingBottom = 20;
+            var paddingBottom = 20 * chartRoot.textScale;
 
             var plotW = width - paddingLeft - paddingRight;
             var plotH = height - paddingTop - paddingBottom;
@@ -99,7 +101,7 @@ Item {
 
                 // Y-axis label
                 ctx.fillStyle = (typeof root !== "undefined") ? root.uiSubTextColor : Kirigami.Theme.disabledTextColor;
-                ctx.font = "9px sans-serif";
+                ctx.font = Math.round(9 * chartRoot.textScale) + "px sans-serif";
                 ctx.textAlign = "right";
                 ctx.fillText(Math.round(pct) + "%", paddingLeft - 4, y + 3);
             });
@@ -204,7 +206,7 @@ Item {
 
             // X-axis labels
             ctx.fillStyle = (typeof root !== "undefined") ? root.uiSubTextColor : "#888888";
-            ctx.font = "9px sans-serif";
+            ctx.font = Math.round(9 * chartRoot.textScale) + "px sans-serif";
             ctx.textAlign = "left";
             ctx.fillText(chartRoot.startLabel, paddingLeft, height - 4);
             ctx.textAlign = "right";
@@ -221,6 +223,7 @@ Item {
     onShowPaceLineChanged: canvas.requestPaint()
     onSeparatorCountChanged: canvas.requestPaint()
     onAutoScaleYChanged: canvas.requestPaint()
+    onTextScaleChanged: canvas.requestPaint()
     onWidthChanged: canvas.requestPaint()
     onHeightChanged: canvas.requestPaint()
     Component.onCompleted: canvas.requestPaint()

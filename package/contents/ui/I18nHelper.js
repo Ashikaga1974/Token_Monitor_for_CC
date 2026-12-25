@@ -83,7 +83,22 @@ var translationsDe = {
     "Reset": "Reset",
     "Credits & Acknowledgments": "Danksagung & Credits",
     "Inspiration:": "Inspiration:",
-    "CLI tool by JuanjoFuchs": "CLI-Tool von JuanjoFuchs"
+    "CLI tool by JuanjoFuchs": "CLI-Tool von JuanjoFuchs",
+    "Session history": "Sitzungsverlauf",
+    "History could not be loaded": "Verlauf konnte nicht geladen werden",
+    "The background service is older than the widget. Run 'systemctl --user stop token-monitor.service'; the widget then starts the current version.": "Der Hintergrunddienst ist älter als das Widget. 'systemctl --user stop token-monitor.service' ausführen; danach startet das Widget die aktuelle Version.",
+    "running": "läuft",
+    "Peak: %1": "Spitze: %1",
+    "at limit": "am Limit",
+    "Share of weekly limit: %1": "Anteil am Wochen-Limit: %1",
+    "Previous week": "Vorige Woche",
+    "Next week": "Nächste Woche",
+    "Sessions": "Sitzungen",
+    "Average peak": "Ø Spitzenwert",
+    "At limit (from %1%)": "Am Limit (ab %1%)",
+    "Bold = peak usage, Wk = share of weekly limit": "Fett = Spitzenverbrauch, Wo = Anteil am Wochen-Limit",
+    "Wk %1": "Wo %1",
+    "No sessions recorded in this week": "In dieser Woche keine Sitzungen aufgezeichnet"
 };
 
 function tr(text, languageMode, arg1, arg2) {
