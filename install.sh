@@ -154,7 +154,9 @@ rm -f "$SYSTEMD_USER_DIR/kde-claude-stat.service"
 if command -v systemctl >/dev/null 2>&1; then
     echo "--> 5. Reloading systemd user daemon and enabling service..."
     systemctl --user daemon-reload
-    systemctl --user enable --now token-monitor.service || true
+    systemctl --user enable token-monitor.service || true
+    # restart statt "enable --now": ein bereits laufender Dienst würde sonst mit altem Code weiterlaufen
+    systemctl --user restart token-monitor.service || true
 fi
 
 # 6. Statusline hook integration (optional)

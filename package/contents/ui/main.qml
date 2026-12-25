@@ -175,6 +175,8 @@ PlasmoidItem {
     property string errorMessage: ""
     property bool isStartingDaemon: false
     property int daemonStartAttempts: 0
+    // Nur nach einem Startversuch wegen Fehler live abfragen, nicht bei der Prüfung zum Widget-Start
+    property bool forceFetchAfterStart: false
 
     // Computed property shortcuts for panel & popup representation
     readonly property real sessionUtil: (statsData && statsData.session && statsData.session.utilization !== undefined) ? statsData.session.utilization : 0
@@ -300,6 +302,8 @@ PlasmoidItem {
     }
 
     Component.onCompleted: {
+        // Nach einem Widget-Update läuft der Dienst noch mit altem Code: Skript prüft und aktualisiert ihn
+        root.runDaemonScript();
         root.syncApiConfig();
         root.syncNotificationConfig();
     }
@@ -320,19 +324,28 @@ PlasmoidItem {
         interval: 1200
         repeat: false
         onTriggered: {
-            root.fetchStats(true);
+            // Beim Widget-Start gesendete Einstellungen können in den Neustart des Dienstes gefallen sein
+            root.syncApiConfig();
+            root.syncNotificationConfig();
+            root.fetchStats(root.forceFetchAfterStart);
+            root.forceFetchAfterStart = false;
         }
     }
 
     function startDaemon(isManual) {
+        root.forceFetchAfterStart = true;
         if (root.isStartingDaemon) return;
-        root.isStartingDaemon = true;
         if (!isManual) {
             root.daemonStartAttempts += 1;
         }
+        root.runDaemonScript();
+    }
+
+    function runDaemonScript() {
+        root.isStartingDaemon = true;
         var scriptUrl = Qt.resolvedUrl("../scripts/start_daemon.sh").toString();
         var scriptPath = scriptUrl.replace("file://", "");
-        daemonLauncher.connectSource("sh \"" + scriptPath + "\"");
+        daemonLauncher.connectSource("bash \"" + scriptPath + "\"");
     }
 
     function fetchStats(forceRefresh) {
@@ -364,7 +377,10 @@ PlasmoidItem {
                     }
                 } else {
                     root.errorMessage = root.tr("Daemon unreachable (port 48291)");
-                    if (!root.isStartingDaemon && root.daemonStartAttempts < 1) {
+                    if (root.isStartingDaemon) {
+                        // Der Dienst startet gerade: danach live abfragen
+                        root.forceFetchAfterStart = true;
+                    } else if (root.daemonStartAttempts < 1) {
                         root.startDaemon(false);
                     }
                 }

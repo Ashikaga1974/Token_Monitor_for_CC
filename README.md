@@ -3,9 +3,9 @@
 [![KDE Plasma 6](https://img.shields.io/badge/KDE%20Plasma-6.0%2B-1d99f3?style=flat-square&logo=kde&logoColor=white)](https://kde.org)
 [![KDE Store](https://img.shields.io/badge/KDE%20Store-2379462-1d99f3?style=flat-square&logo=kde&logoColor=white)](https://store.kde.org/p/2379462)
 [![Python 3](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776ab?style=flat-square&logo=python&logoColor=white)](https://python.org)
-[![Version](https://img.shields.io/badge/version-v0.0.10-orange?style=flat-square)](package/metadata.json)
+[![Version](https://img.shields.io/badge/version-v0.1.0-orange?style=flat-square)](package/metadata.json)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-51%20passed-brightgreen?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-102%20passed-brightgreen?style=flat-square)](#)
 [![Dependencies](https://img.shields.io/badge/dependencies-Zero%20(stdlib)-success?style=flat-square)](#)
 [![Claude Code](https://img.shields.io/badge/Claude%20Code-CLI%20%26%20VS%20Code-purple?style=flat-square)](#)
 [![Contributing](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat-square)](CONTRIBUTING.md)
@@ -55,6 +55,7 @@ KDE Plasma 6 Widget and Python backend for monitoring **Claude Code Token Limits
   - **SQLite Snapshot History**: Persists snapshots for trend analysis in `~/.local/share/token-monitor/history.db`.
   - **Mathematical Analysis**: Linear regression (least squares) for burn rate (%/h), pace, and ETA calculations.
   - **Local HTTP Server**: Lightweight REST endpoint (`127.0.0.1:48291/stats`, `/history`) with TTL caching to avoid unnecessary API requests.
+  - **Self-Updating Service**: On startup the widget checks whether the background service still runs an older backend (e.g. after a KDE Store update) and replaces and restarts it automatically.
   - **Zero-API Statusline Pipeline**: Hooks transparently into Claude Code's `statusLine` command (`~/.claude/settings.json`) as a Unix passthrough filter for CLI usage.
 
 ---
@@ -131,7 +132,7 @@ echo '{"rate_limits": {...}}' | python3 -m backend.cli collect
 
 ## Testing & UI Simulation
 
-Run unit tests (98 test cases, 100% standard library):
+Run unit tests (102 test cases, 100% standard library):
 ```bash
 python3 -m unittest discover tests
 
