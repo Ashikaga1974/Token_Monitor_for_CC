@@ -21,9 +21,15 @@ KDE Plasma 6 Widget und Python-Backend zur Überwachung von **Claude Code Token-
 
 ## Screenshots
 
-| Modernes Glas (Milchglas) | Breeze Dunkel | Einstellungen & Design |
+| Modernes Glas | Breeze Dunkel (Limit-Warnung) | Breeze Hell |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/img/Normal.png" alt="Token Monitor for Claude Code Modern Glass Widget" width="280"> | <img src="docs/screenshots/img/High.png" alt="Token Monitor for Claude Code Breeze Dunkel Widget" width="280"> | <img src="docs/screenshots/img/Config.png" alt="Token Monitor for Claude Code Einstellungen" width="280"> |
+| <img src="docs/screenshots/img/Normal.png" alt="Übersicht im Stil Modernes Glas" width="280"> | <img src="docs/screenshots/img/High.png" alt="Übersicht in Breeze Dunkel mit Limit-Warnungen" width="280"> | <img src="docs/screenshots/img/Breeze.png" alt="Übersicht in Breeze Hell" width="280"> |
+
+| Sitzungsverlauf | Sitzungsdetails | Einstellungen & Design |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/img/History.png" alt="Wochenansicht vergangener 5-Stunden-Sitzungen" width="280"> | <img src="docs/screenshots/img/HistoryDetail.png" alt="Wochenansicht mit Verbrauchskurve einer ausgewählten Sitzung" width="280"> | <img src="docs/screenshots/img/Config.png" alt="Einstellungsfenster des Widgets" width="280"> |
+
+*Die Screenshots zeigen Demo-Daten und die englische Oberfläche.*
 
 ---
 

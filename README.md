@@ -21,9 +21,15 @@ KDE Plasma 6 Widget and Python backend for monitoring **Claude Code Token Limits
 
 ## Screenshots
 
-| Modern Glass (Frosted) | Breeze Dark | Settings & Appearance |
+| Modern Glass | Breeze Dark (limit warning) | Breeze Light |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/img/Normal.png" alt="Token Monitor for Claude Code Modern Glass Widget" width="280"> | <img src="docs/screenshots/img/High.png" alt="Token Monitor for Claude Code Breeze Dark Widget" width="280"> | <img src="docs/screenshots/img/Config.png" alt="Token Monitor for Claude Code Settings" width="280"> |
+| <img src="docs/screenshots/img/Normal.png" alt="Overview in the Modern Glass style" width="280"> | <img src="docs/screenshots/img/High.png" alt="Overview in Breeze Dark with limit warnings" width="280"> | <img src="docs/screenshots/img/Breeze.png" alt="Overview in Breeze Light" width="280"> |
+
+| Session History | Session Details | Settings & Appearance |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/img/History.png" alt="Week view of past 5-hour sessions" width="280"> | <img src="docs/screenshots/img/HistoryDetail.png" alt="Week view with the burn curve of a selected session" width="280"> | <img src="docs/screenshots/img/Config.png" alt="Widget settings window" width="280"> |
+
+*Screenshots show demo data.*
 
 ---
 
